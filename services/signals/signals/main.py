@@ -79,6 +79,15 @@ class Signals:
         df = pd.read_parquet(path)
         df["duration_ms"] = df["duration_ms"].clip(lower=0).astype("uint32")
         df["is_ad"] = df["is_ad"].astype("uint8")
+        english = DATA_DIR / "lake" / "captions_en.parquet"  # scripts/translate_captions.py
+        if english.exists():
+            en = pd.read_parquet(english).set_index("video_id")["caption_en"]
+            df["caption"] = df["video_id"].map(en).fillna(df["caption"])
+            # captions still holding CJK characters mean the table was loaded before translation
+            stale = self.ch.command("SELECT count() FROM videos WHERE match(caption, '[一-鿿]')")
+            if stale and int(stale) > len(df) // 10:
+                self.ch.command("TRUNCATE TABLE videos")
+                log.info("replacing %s Chinese captions with machine translations", stale)
         if self.ch.command("SELECT count() FROM videos") == 0:
             self.ch.insert_df("videos", df[["video_id", "author_id", "category_id", "category", "caption",
                                             "duration_ms", "is_ad", "upload_dt"]])

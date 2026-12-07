@@ -5,8 +5,7 @@ export default function DemoBanner() {
   if (!DEMO) return null;
   return (
     <div className="demo-banner">
-      Recorded demo: about 4 minutes captured from the real pipeline (2,500 events/s of replayed KuaiRec sessions,
-      Kafka, Spark, ClickHouse), replayed in your browser. The hosted version has no backend.
+      <b>Recorded demo</b> · real pipeline data, replayed in your browser
     </div>
   );
 }

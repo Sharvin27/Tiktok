@@ -24,15 +24,15 @@ export default function VideosPage() {
       <div className="page-head">
         <div>
           <h1>Videos</h1>
-          <p>Most-viewed videos by window and category, from the per-minute rollups Spark writes to ClickHouse.</p>
+          <p className="mt-note">Captions are machine-translated from Chinese: KuaiRec comes from Kuaishou, a Chinese short-video app.</p>
         </div>
         <div style={{ display: "flex", gap: 10 }}>
-          <select className="btn" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
+          <select className="btn ghost" value={minutes} onChange={(e) => setMinutes(Number(e.target.value))}>
             {[15, 60, 360, 1440].map((m) => (
               <option key={m} value={m}>{m < 60 ? `${m} min` : `${m / 60} h`}</option>
             ))}
           </select>
-          <select className="btn" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <select className="btn ghost" value={category} onChange={(e) => setCategory(e.target.value)}>
             <option value="">All categories</option>
             {(cats ?? []).map((c) => (
               <option key={c.category} value={c.category}>{c.category}</option>

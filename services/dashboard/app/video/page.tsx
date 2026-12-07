@@ -2,21 +2,11 @@
 
 import { useSearchParams } from "next/navigation";
 import { Suspense } from "react";
-import {
-  Area,
-  AreaChart,
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
+import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import Kpi from "@/components/Kpi";
 import { usePoll } from "@/lib/api";
 import { durationLabel, num, pct } from "@/lib/format";
+import { axis, C, tip } from "@/lib/theme";
 
 type Detail = {
   video: { video_id: number; category?: string; caption?: string; duration_ms?: number; author_id?: number; upload_dt?: string };
@@ -30,7 +20,6 @@ type Detail = {
 type Minute = { t: string; views: number; ends: number; early_exits: number; actions: number; avg_watch_ratio: number };
 type Retention = { views: number; curve: { position: number; share: number }[] };
 
-const tip = { background: "#161a24", border: "1px solid #232938", borderRadius: 8 };
 const hhmm = (t: string) =>
   new Date(t.endsWith("Z") || t.includes("+") ? t : t + "Z").toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
@@ -50,6 +39,7 @@ function VideoView() {
     <>
       <div className="page-head">
         <div>
+          <div className="eyebrow">Video detail</div>
           <h1>
             Video #{id} {d?.video.category && <span className="pill">{d.video.category}</span>}{" "}
             {d?.trending_rank && <span className="pill hot">#{d.trending_rank} trending</span>}
@@ -66,40 +56,50 @@ function VideoView() {
         <Kpi label="3-s swipe-away" value={pct(h?.early_exit_rate)} tone={h && h.early_exit_rate > 0.25 ? "bad" : undefined} />
         <Kpi label="Watched to the end" value={pct(h?.completion_rate)} />
         <Kpi label="Avg watch ratio" value={num(h?.avg_watch_ratio, 2)} />
-        <Kpi label="Likes · shares" value={`${num(h?.likes)} · ${num(h?.shares)}`} hint={`${num(h?.comments)} comments · ${num(h?.follows)} follows`} />
+        <Kpi label="Likes · shares" value={`${num(h?.likes)} · ${num(h?.shares)}`} />
         <Kpi
-          label="Model: predicted vs actual"
+          label="Predicted / actual"
           value={`${pct(d?.model.predicted_early_exit, 0)} / ${pct(d?.model.actual_early_exit, 0)}`}
-          hint={`mean predicted risk vs real swipe-away, ${num(d?.model.scored_views)} views`}
         />
       </div>
 
       <div className="grid halves section">
         <div className="card">
-          <h2>Views and swipe-aways per minute</h2>
-          <p className="sub">Bars = views · line = share of ended views abandoned in the first 3 s</p>
-          <div style={{ height: 260 }}>
-            {rows.length === 0 ? (
-              <div className="empty">No views in the last hour.</div>
-            ) : (
-              <ResponsiveContainer>
-                <ComposedChart data={rows} margin={{ top: 8, right: 0, left: -12, bottom: 0 }}>
-                  <CartesianGrid stroke="#232938" vertical={false} />
-                  <XAxis dataKey="t" tickFormatter={hhmm} stroke="#8a93a8" fontSize={12} minTickGap={30} />
-                  <YAxis yAxisId="v" stroke="#8a93a8" fontSize={12} />
-                  <YAxis yAxisId="r" orientation="right" stroke="#8a93a8" fontSize={12} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} domain={[0, 1]} />
-                  <Tooltip contentStyle={tip} labelFormatter={(t) => hhmm(String(t))}
-                    formatter={(v: number, n: string) => (n === "early_rate" ? [pct(v), "swipe-away"] : [num(v), "views"])} />
-                  <Bar yAxisId="v" dataKey="views" fill="#4cc3ff" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                  <Line yAxisId="r" dataKey="early_rate" stroke="#ff3d6e" dot={false} strokeWidth={2} isAnimationActive={false} />
-                </ComposedChart>
-              </ResponsiveContainer>
-            )}
-          </div>
+          <h2 style={{ marginBottom: 8 }}>Per minute · 60 min</h2>
+          {rows.length === 0 ? (
+            <div className="empty">No views in the last hour.</div>
+          ) : (
+            <>
+              <div className="legend" style={{ marginBottom: 4 }}><span><i style={{ background: C.blue }} />views per minute</span></div>
+              <div style={{ height: 130 }}>
+                <ResponsiveContainer>
+                  <BarChart data={rows} margin={{ top: 4, right: 8, left: -12, bottom: 0 }} syncId="video">
+                    <CartesianGrid stroke={C.grid} vertical={false} />
+                    <XAxis dataKey="t" tickFormatter={hhmm} {...axis} minTickGap={30} hide />
+                    <YAxis {...axis} width={50} />
+                    <Tooltip contentStyle={tip} cursor={{ fill: "rgba(79,70,229,0.06)" }} labelFormatter={(t) => hhmm(String(t))} formatter={(v: number) => [num(v), "views"]} />
+                    <Bar dataKey="views" fill={C.blue} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="legend" style={{ margin: "8px 0 4px" }}><span><i className="line" style={{ background: C.orange }} />swipe-away within 3 s</span></div>
+              <div style={{ height: 130 }}>
+                <ResponsiveContainer>
+                  <LineChart data={rows} margin={{ top: 4, right: 8, left: -12, bottom: 0 }} syncId="video">
+                    <CartesianGrid stroke={C.grid} vertical={false} />
+                    <XAxis dataKey="t" tickFormatter={hhmm} {...axis} minTickGap={30} />
+                    <YAxis {...axis} width={50} domain={[0, 1]} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
+                    <Tooltip contentStyle={tip} cursor={{ stroke: C.axis, strokeDasharray: "3 3" }} labelFormatter={(t) => hhmm(String(t))} formatter={(v: number) => [pct(v), "swipe-away"]} />
+                    <Line dataKey="early_rate" stroke={C.orange} dot={false} strokeWidth={2} connectNulls isAnimationActive={false} />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          )}
         </div>
         <div className="card">
           <h2>Retention curve</h2>
-          <p className="sub">Share of viewers still watching at each point of the video, last 24 h ({num(ret?.views)} views)</p>
+          <p className="sub">Viewers still watching, by % of video · 24 h</p>
           <div style={{ height: 260 }}>
             {!ret || ret.curve.length === 0 ? (
               <div className="empty">No finished views yet.</div>
@@ -108,15 +108,15 @@ function VideoView() {
                 <AreaChart data={ret.curve} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
                   <defs>
                     <linearGradient id="ret" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#36d399" stopOpacity={0.35} />
-                      <stop offset="100%" stopColor="#36d399" stopOpacity={0} />
+                      <stop offset="0%" stopColor={C.aqua} stopOpacity={0.25} />
+                      <stop offset="100%" stopColor={C.aqua} stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="#232938" vertical={false} />
-                  <XAxis dataKey="position" stroke="#8a93a8" fontSize={12} tickFormatter={(v: number) => `${v}%`} />
-                  <YAxis stroke="#8a93a8" fontSize={12} domain={[0, 1]} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
+                  <CartesianGrid stroke={C.grid} vertical={false} />
+                  <XAxis dataKey="position" {...axis} tickFormatter={(v: number) => `${v}%`} />
+                  <YAxis {...axis} domain={[0, 1]} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
                   <Tooltip contentStyle={tip} labelFormatter={(v) => `${v}% into the video`} formatter={(v: number) => [pct(v), "still watching"]} />
-                  <Area type="monotone" dataKey="share" stroke="#36d399" fill="url(#ret)" strokeWidth={2} isAnimationActive={false} />
+                  <Area type="monotone" dataKey="share" stroke={C.aqua} fill="url(#ret)" strokeWidth={2} isAnimationActive={false} />
                 </AreaChart>
               </ResponsiveContainer>
             )}

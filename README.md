@@ -9,12 +9,17 @@ how well the model is doing on views it has never seen.
 The traffic is real: the simulator replays 2.5 million viewing sessions from
 [KuaiRec](https://kuairec.com/) (Kuaishou, 7,176 users, 10,728 videos) as live sessions, with
 the original watch times and each video's real like, share, comment and follow rates.
+KuaiRec's captions are Chinese; `scripts/translate_captions.py` machine-translates them offline
+(MarianMT opus-mt-zh-en through CTranslate2) and the UI marks them as machine-translated.
 
 **Live demo: [reelpulse-live.vercel.app](https://reelpulse-live.vercel.app)**. The hosted copy has no backend: it
 replays about 4 minutes recorded from the real pipeline at 2,500 events/s (`scripts/record_demo.py`), shifted to
-the current time. Run the stack locally for the real thing.
+the current time. Start with the **[1-minute walkthrough](https://reelpulse-live.vercel.app/story)**: an
+animated tour of each stage with the measured numbers. Run the stack locally for the real thing.
 
-![ReelPulse live dashboard during a 15k events/s load test](docs/dashboard.jpg)
+![ReelPulse live dashboard (hosted demo)](docs/dashboard.jpg)
+
+![The animated walkthrough](docs/walkthrough.jpg)
 
 ## Measured results
 
@@ -105,6 +110,9 @@ make up-obs   # + Prometheus and Grafana (:3001)
 make up-ml    # + Airflow (:8080) and MLflow (:5000)
 make recs     # ALS recommendations into ClickHouse
 ```
+
+English captions (optional, about 50 minutes on CPU): see the docstring in
+[scripts/translate_captions.py](scripts/translate_captions.py); restart `signals` afterwards to load them.
 
 No `make` (Windows): run the commands from the [Makefile](Makefile) directly.
 

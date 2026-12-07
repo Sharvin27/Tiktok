@@ -22,7 +22,7 @@ type ModelInfo = {
 };
 type Calib = { bucket: number; n: number; predicted: number; actual: number };
 
-const tip = { background: "#161a24", border: "1px solid #232938", borderRadius: 8 };
+import { C, tip } from "@/lib/theme";
 
 const FEATURE_NAMES: Record<string, string> = {
   u_abandon_rate: "User: past swipe-away rate",
@@ -74,12 +74,7 @@ export default function ModelPage() {
       <div className="page-head">
         <div>
           <h1>Early-abandonment model</h1>
-          <p>
-            A Spark MLlib pipeline predicts, when a view starts, whether the viewer will swipe away within 3 s (and before
-            half the video). Each run trains gradient-boosted trees and logistic regression on 12.5M real KuaiRec views with a
-            time split, and serves whichever scores higher on validation; live: {typeName}. The stream replays the held-out
-            period, so live numbers are out-of-sample.
-          </p>
+          <p>Predicts at view start whether the viewer swipes away within 3 s. Live model: {typeName}.</p>
         </div>
         <span className="pill mono">{m?.current?.version ?? "no model"}</span>
       </div>
@@ -103,12 +98,12 @@ export default function ModelPage() {
             ) : (
               <ResponsiveContainer>
                 <LineChart data={calib} margin={{ top: 8, right: 8, left: -12, bottom: 0 }}>
-                  <CartesianGrid stroke="#232938" />
-                  <XAxis dataKey="predicted" type="number" domain={[0, 1]} stroke="#8a93a8" fontSize={12} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
-                  <YAxis domain={[0, 1]} stroke="#8a93a8" fontSize={12} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
+                  <CartesianGrid stroke={C.grid} />
+                  <XAxis dataKey="predicted" type="number" domain={[0, 1]} stroke={C.axis} fontSize={12} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
+                  <YAxis domain={[0, 1]} stroke={C.axis} fontSize={12} tickFormatter={(v: number) => `${Math.round(v * 100)}%`} />
                   <Tooltip contentStyle={tip} labelFormatter={(v) => `predicted ${pct(Number(v))}`} formatter={(v: number) => [pct(v), "actual"]} />
-                  <Line dataKey="actual" stroke="#ff3d6e" strokeWidth={2} isAnimationActive={false} />
-                  <Line data={[{ predicted: 0, actual: 0 }, { predicted: 1, actual: 1 }]} dataKey="actual" stroke="#8a93a8" strokeDasharray="4 4" dot={false} isAnimationActive={false} />
+                  <Line dataKey="actual" stroke={C.orange} strokeWidth={2} dot={{ r: 4, fill: C.orange, stroke: "#fff", strokeWidth: 2 }} isAnimationActive={false} />
+                  <Line data={[{ predicted: 0, actual: 0 }, { predicted: 1, actual: 1 }]} dataKey="actual" stroke={C.axis} strokeDasharray="4 4" dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             )}
@@ -121,9 +116,9 @@ export default function ModelPage() {
             <ResponsiveContainer>
               <BarChart data={imp} layout="vertical" margin={{ top: 0, right: 16, left: 8, bottom: 0 }}>
                 <XAxis type="number" hide />
-                <YAxis type="category" dataKey="name" width={230} stroke="#8a93a8" fontSize={11} interval={0} />
+                <YAxis type="category" dataKey="name" width={230} stroke={C.axis} fontSize={11} interval={0} />
                 <Tooltip contentStyle={tip} formatter={(v: number) => [num(v, 3), "importance"]} />
-                <Bar dataKey="value" fill="#4cc3ff" radius={[0, 3, 3, 0]} isAnimationActive={false} />
+                <Bar dataKey="value" fill={C.blue} radius={[0, 4, 4, 0]} isAnimationActive={false} />
               </BarChart>
             </ResponsiveContainer>
           </div>

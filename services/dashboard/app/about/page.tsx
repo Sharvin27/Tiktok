@@ -1,10 +1,18 @@
+import { TechChip } from "@/components/LogoMark";
+import type { LogoName } from "@/lib/logos";
+
+const STACK: LogoName[] = ["go", "kafka", "spark", "clickhouse", "python", "redis", "fastapi", "nextjs", "airflow", "mlflow", "docker", "prometheus", "grafana", "actions"];
+
 export default function About() {
   return (
     <div className="prose" style={{ maxWidth: 820 }}>
       <div className="page-head">
         <div>
-          <h1>How ReelPulse works</h1>
+          <h1>Architecture</h1>
           <p>A real-time analytics pipeline for short-video apps, built to run on one machine and scale out.</p>
+          <div className="tech-row" style={{ marginTop: 14 }}>
+            {STACK.map((l) => <TechChip key={l} name={l} />)}
+          </div>
         </div>
       </div>
 

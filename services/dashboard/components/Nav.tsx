@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { DEMO } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
+import { openIntro } from "./Intro";
 
 const links = [
   { href: "/", label: "Live" },
   { href: "/videos", label: "Videos" },
   { href: "/model", label: "Model" },
-  { href: "/about", label: "How it works" },
+  { href: "/story", label: "▶ Walkthrough", cls: "nav-story" },
+  { href: "/about", label: "Architecture" },
 ];
 
 export default function Nav() {
@@ -21,14 +23,15 @@ export default function Nav() {
         </Link>
         <nav className="nav">
           {links.map((l) => (
-            <Link key={l.href} href={l.href} className={path === l.href ? "active" : ""}>
+            <Link key={l.href} href={l.href} className={`${l.cls ?? ""} ${path === l.href ? "active" : ""}`}>
               {l.label}
             </Link>
           ))}
         </nav>
         <span className="spacer" />
+        <button className="icon-btn" onClick={openIntro}>What is this?</button>
         {!DEMO && (
-          <a className="nav-api muted" href="/docs" style={{ fontSize: 13 }}>
+          <a className="icon-btn" href="/docs">
             API docs ↗
           </a>
         )}

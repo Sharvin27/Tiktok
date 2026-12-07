@@ -23,7 +23,7 @@ export default function BurstButton() {
       setBusy(false);
     }
   };
-  if (DEMO) return <span className="pill" title="Recorded from the real pipeline">Recorded demo</span>;
+  if (DEMO) return null;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <button className="btn" onClick={go} disabled={busy}>

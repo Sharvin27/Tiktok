@@ -2,11 +2,12 @@ groups:
   - name: reelpulse
     rules:
       - alert: StreamFallingBehind
-        expr: max(stream_offsets_behind_latest) > 100000
-        for: 60s
+        # Without a rate limit each batch takes everything Kafka has, so lag shows up as batch time.
+        expr: max(stream_batch_duration_ms) > 5000
+        for: 2m
         labels: { severity: warning }
         annotations:
-          summary: "Spark is more than 100k Kafka offsets behind for over a minute"
+          summary: "Spark micro-batches have taken over 5 s for 2 minutes"
       - alert: FreshnessSLOBreached
         expr: signals_freshness_p95_ms > 5000
         for: 2m

@@ -259,7 +259,7 @@
     {
       "id": 6,
       "type": "timeseries",
-      "title": "Kafka offsets behind (consumer lag)",
+      "title": "Micro-batch time by phase (scoring query)",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -272,7 +272,7 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
+          "unit": "ms",
           "custom": {
             "lineWidth": 2,
             "fillOpacity": 10
@@ -292,8 +292,8 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "stream_offsets_behind_latest",
-          "legendFormat": "{{query}}",
+          "expr": "stream_batch_phase_ms{query=\"predictions\",phase=~\"addBatch|queryPlanning|walCommit|commitOffsets\"}",
+          "legendFormat": "{{phase}}",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
