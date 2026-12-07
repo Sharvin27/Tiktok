@@ -1,0 +1,21 @@
+groups:
+  - name: reelpulse
+    rules:
+      - alert: StreamFallingBehind
+        expr: max(stream_offsets_behind_latest) > 100000
+        for: 60s
+        labels: { severity: warning }
+        annotations:
+          summary: "Spark is more than 100k Kafka offsets behind for over a minute"
+      - alert: FreshnessSLOBreached
+        expr: signals_freshness_p95_ms > 5000
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "p95 event-to-ClickHouse latency above the 5 s target"
+      - alert: CollectorErrors
+        expr: rate(collector_produce_errors_total[1m]) > 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "Collector cannot write to Kafka"

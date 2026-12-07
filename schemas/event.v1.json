@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Sharvin27/Tiktok/blob/main/schemas/event.v1.json",
+  "title": "ReelPulse viewing event, v1",
+  "description": "One event from a short-video player. The collector accepts a JSON array of 1-500 of these per request and adds received_at.",
+  "type": "object",
+  "required": ["event_id", "event_type", "ts", "view_id", "user_id", "video_id", "video_duration_ms"],
+  "properties": {
+    "event_id": { "type": "string", "maxLength": 64, "description": "Unique id; used to drop duplicates" },
+    "event_type": { "enum": ["view_start", "view_end", "like", "share", "follow", "comment"] },
+    "ts": { "type": "integer", "description": "Event time on the device, epoch milliseconds; within the last 24 h and at most 5 min ahead" },
+    "view_id": { "type": "string", "maxLength": 64, "description": "One viewing of one video; links its start, end and actions" },
+    "user_id": { "type": "integer", "minimum": 0 },
+    "video_id": { "type": "integer", "minimum": 0 },
+    "video_duration_ms": { "type": "integer", "minimum": 1, "maximum": 600000 },
+    "watch_ms": { "type": "integer", "minimum": 0, "description": "view_end only" },
+    "end_reason": { "enum": ["swipe", "complete", "exit"], "description": "view_end only" },
+    "device": { "type": "string", "maxLength": 32 },
+    "country": { "type": "string", "maxLength": 8 },
+    "app_version": { "type": "string", "maxLength": 32 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "event_type": { "const": "view_end" } } },
+      "then": { "required": ["watch_ms", "end_reason"] },
+      "else": { "not": { "anyOf": [{ "required": ["watch_ms"] }, { "required": ["end_reason"] }] } }
+    }
+  ],
+  "additionalProperties": false
+}

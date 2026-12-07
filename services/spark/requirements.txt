@@ -1,0 +1,8 @@
+pyspark==3.5.3
+numpy==1.26.4
+pandas==2.2.3
+pyarrow==17.0.0
+clickhouse-connect==0.8.11
+prometheus-client==0.21.1
+mlflow-skinny==2.19.0
+pytest==8.3.4

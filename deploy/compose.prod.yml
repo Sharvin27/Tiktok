@@ -1,0 +1,19 @@
+# Production override for a single cloud VM.
+#   docker compose -f docker-compose.yml -f deploy/compose.prod.yml up -d
+# Caddy listens on 80/443 and gets a TLS certificate for SITE_ADDRESS (set it in .env).
+# Every other port stays bound to 127.0.0.1, so only the dashboard and the read-only API are public.
+
+services:
+  edge:
+    ports: !override
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+
+  stream:
+    environment:
+      SPARK_DRIVER_MEMORY: ${STREAM_DRIVER_MEMORY:-3g}
+    mem_limit: 5g
+
+  clickhouse:
+    mem_limit: 4g

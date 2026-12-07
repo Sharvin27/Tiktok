@@ -1,0 +1,95 @@
+{
+  "meta": {
+    "date": "2026-12-07 06:27 UTC",
+    "machine": "Windows-10-10.0.26100-SP0",
+    "cpu_count": 8,
+    "step_seconds": 120
+  },
+  "steps": [
+    {
+      "target": 2500,
+      "sent_per_sec": 2487,
+      "written_per_sec": 2487,
+      "ingest_p50_ms": 347,
+      "ingest_p95_ms": 782,
+      "ingest_p99_ms": 1326,
+      "views_per_sec": 1219,
+      "scored_per_sec": 1213,
+      "scoring_p50_ms": 1993,
+      "scoring_p95_ms": 4310,
+      "max_batch_ms": {
+        "stats": 3063.0,
+        "predictions": 2714.0
+      },
+      "sustained": true
+    },
+    {
+      "target": 5000,
+      "sent_per_sec": 4955,
+      "written_per_sec": 4952,
+      "ingest_p50_ms": 351,
+      "ingest_p95_ms": 700,
+      "ingest_p99_ms": 1185,
+      "views_per_sec": 2438,
+      "scored_per_sec": 2334,
+      "scoring_p50_ms": 2027,
+      "scoring_p95_ms": 3986,
+      "max_batch_ms": {
+        "stats": 6403.0,
+        "predictions": 3099.0
+      },
+      "sustained": true
+    },
+    {
+      "target": 7500,
+      "sent_per_sec": 7443,
+      "written_per_sec": 7436,
+      "ingest_p50_ms": 502,
+      "ingest_p95_ms": 4139,
+      "ingest_p99_ms": 5450,
+      "views_per_sec": 3651,
+      "scored_per_sec": 3676,
+      "scoring_p50_ms": 5270,
+      "scoring_p95_ms": 14697,
+      "max_batch_ms": {
+        "stats": 13434.0,
+        "predictions": 8600.0
+      },
+      "sustained": false
+    },
+    {
+      "target": 10000,
+      "sent_per_sec": 9941,
+      "written_per_sec": 9919,
+      "ingest_p50_ms": 440,
+      "ingest_p95_ms": 2351,
+      "ingest_p99_ms": 4354,
+      "views_per_sec": 4884,
+      "scored_per_sec": 4657,
+      "scoring_p50_ms": 3654,
+      "scoring_p95_ms": 9263,
+      "max_batch_ms": {
+        "stats": 10382.0,
+        "predictions": 9164.0
+      },
+      "sustained": false
+    },
+    {
+      "target": 15000,
+      "sent_per_sec": 14902,
+      "written_per_sec": 14632,
+      "ingest_p50_ms": 623,
+      "ingest_p95_ms": 2485,
+      "ingest_p99_ms": 4746,
+      "views_per_sec": 7221,
+      "scored_per_sec": 7013,
+      "scoring_p50_ms": 15744,
+      "scoring_p95_ms": 28541,
+      "max_batch_ms": {
+        "stats": 15826.0,
+        "predictions": 18928.0
+      },
+      "sustained": false
+    }
+  ]
+}

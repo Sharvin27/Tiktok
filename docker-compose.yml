@@ -1,0 +1,347 @@
+# ReelPulse: real-time short-video analytics.
+#
+#   make up        core stack: Kafka, ClickHouse, Redis, collector, Spark stream, signals, API,
+#                  dashboard (behind Caddy) and the simulator replaying KuaiRec at SIM_RATE.
+#   make up-obs    + Prometheus and Grafana          (profile "obs")
+#   make up-ml     + Airflow, MLflow and Postgres    (profile "ml")
+#   make data / make train / make recs               one-off jobs (profile "jobs")
+
+name: reelpulse
+
+x-ch-env: &ch-env
+  CLICKHOUSE_HOST: clickhouse
+  CLICKHOUSE_PORT: "8123"
+  CLICKHOUSE_USER: ${CLICKHOUSE_USER:-reelpulse}
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-reelpulse}
+  CLICKHOUSE_DB: reelpulse
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  # ------------------------------------------------------------------ storage and messaging
+  kafka:
+    <<: *restart
+    image: apache/kafka:3.9.0
+    hostname: kafka
+    environment:
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9094:9094"
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+    mem_limit: 1g
+
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka: { condition: service_healthy }
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        T=/opt/kafka/bin/kafka-topics.sh
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic reelpulse.events.v1 \
+            --partitions 12 --replication-factor 1 --config retention.ms=86400000 --config compression.type=producer
+        $$T --bootstrap-server kafka:9092 --create --if-not-exists --topic reelpulse.events.dlq \
+            --partitions 3 --replication-factor 1 --config retention.ms=604800000
+        $$T --bootstrap-server kafka:9092 --describe --topic reelpulse.events.v1 | head -1
+    restart: "no"
+
+  clickhouse:
+    <<: *restart
+    image: clickhouse/clickhouse-server:24.8
+    environment:
+      CLICKHOUSE_DB: reelpulse
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-reelpulse}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-reelpulse}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./infra/clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./infra/clickhouse/low-memory.xml:/etc/clickhouse-server/config.d/low-memory.xml:ro
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }  # its Kafka engine reads the topic
+    ports:
+      - "127.0.0.1:8123:8123"
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:8123/ping || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    mem_limit: 2g
+
+  redis:
+    <<: *restart
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "200mb", "--maxmemory-policy", "allkeys-lru"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 256m
+
+  # ------------------------------------------------------------------ hot path
+  collector:
+    <<: *restart
+    build: ./services/collector
+    image: reelpulse/collector:dev
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      COLLECTOR_API_KEYS: ${COLLECTOR_API_KEYS:-dev-key}
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+    ports:
+      - "127.0.0.1:8088:8088"
+    mem_limit: 256m
+
+  stream:
+    <<: *restart
+    build: ./services/spark
+    image: reelpulse/spark:dev
+    command: ["python", "-m", "reelpulse.stream"]
+    environment:
+      <<: *ch-env
+      KAFKA_BOOTSTRAP: kafka:9092
+      CHECKPOINT_DIR: /checkpoints
+      SPARK_DRIVER_MEMORY: ${STREAM_DRIVER_MEMORY:-2500m}
+      SPARK_MASTER: local[4]
+      SPARK_SHUFFLE_PARTITIONS: "4"
+      STREAM_TRIGGER: ${STREAM_TRIGGER:-1 second}
+    volumes:
+      - ./data:/data
+      - spark-checkpoints:/checkpoints
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      clickhouse: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:9108:9108"   # Prometheus metrics: input rate, batch time, Kafka lag
+    mem_limit: 3500m
+
+  signals:
+    <<: *restart
+    build: ./services/signals
+    image: reelpulse/signals:dev
+    environment:
+      <<: *ch-env
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      clickhouse: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: 512m
+
+  api:
+    <<: *restart
+    build: ./services/api
+    image: reelpulse/api:dev
+    environment:
+      <<: *ch-env
+      REDIS_URL: redis://redis:6379/0
+      SIMULATOR_URL: http://simulator:9091
+      DEMO_CONTROLS: ${DEMO_CONTROLS:-true}
+      RATE_LIMIT_RPS: ${RATE_LIMIT_RPS:-20}
+    volumes:
+      - ./data:/data:ro
+    depends_on:
+      clickhouse: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 512m
+
+  # Caddy serves the static dashboard and proxies /api and /ws to the API.
+  # Locally SITE_ADDRESS is ":80" on port 3000; on a server, set it to your domain for HTTPS.
+  edge:
+    <<: *restart
+    build: ./services/dashboard
+    image: reelpulse/edge:dev
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      - caddy-data:/data
+    ports:
+      - "${EDGE_HTTP_PORT:-3000}:80"
+      - "${EDGE_HTTPS_PORT:-3443}:443"
+    depends_on:
+      api: { condition: service_started }
+    mem_limit: 128m
+
+  simulator:
+    <<: *restart
+    build: ./services/simulator
+    image: reelpulse/simulator:dev
+    command: ["-rate", "${SIM_RATE:-300}"]
+    environment:
+      COLLECTOR_URL: http://collector:8088/v1/events
+      COLLECTOR_API_KEY: ${SIM_API_KEY:-dev-key}
+    volumes:
+      - ./data/replay:/data/replay:ro
+    depends_on:
+      collector: { condition: service_started }
+    ports:
+      - "127.0.0.1:9091:9091"
+    mem_limit: 512m
+
+  # ------------------------------------------------------------------ observability (profile obs)
+  prometheus:
+    <<: *restart
+    image: prom/prometheus:v2.55.1
+    profiles: ["obs"]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=3d"]
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 512m
+
+  grafana:
+    <<: *restart
+    image: grafana/grafana:11.3.1
+    profiles: ["obs"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/reelpulse.json
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:3001:3000"
+    mem_limit: 256m
+
+  # ------------------------------------------------------------------ ML ops (profile ml)
+  postgres:
+    <<: *restart
+    image: postgres:16-alpine
+    profiles: ["ml"]
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD:-airflow}
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow"]
+      interval: 5s
+      retries: 20
+    mem_limit: 256m
+
+  mlflow:
+    <<: *restart
+    image: ghcr.io/mlflow/mlflow:v2.19.0
+    profiles: ["ml"]
+    command: >
+      mlflow server --host 0.0.0.0 --port 5000
+      --backend-store-uri sqlite:////mlflow/mlflow.db
+      --artifacts-destination /mlflow/artifacts --serve-artifacts
+    volumes:
+      - mlflow-data:/mlflow
+    ports:
+      - "127.0.0.1:5000:5000"
+    mem_limit: 512m
+
+  airflow:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: infra/airflow/Dockerfile
+    image: reelpulse/airflow:dev
+    profiles: ["ml"]
+    environment:
+      <<: *ch-env
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DB_PASSWORD:-airflow}@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      AIRFLOW__WEBSERVER__SECRET_KEY: ${AIRFLOW_SECRET_KEY:-change-me}
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+      DATA_DIR: /data
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      TRAIN_SAMPLE: ${AIRFLOW_TRAIN_SAMPLE:-0.15}
+      TRAIN_DRIVER_MEMORY: ${AIRFLOW_TRAIN_MEMORY:-3g}
+    volumes:
+      - ./infra/airflow/dags:/opt/airflow/dags:ro
+      - ./data:/data
+    depends_on:
+      postgres: { condition: service_healthy }
+      mlflow: { condition: service_started }
+    ports:
+      - "127.0.0.1:8080:8080"
+    mem_limit: 5g
+
+  # ------------------------------------------------------------------ one-off jobs (profile jobs)
+  prep:
+    image: reelpulse/spark:dev
+    build: ./services/spark
+    profiles: ["jobs"]
+    command: ["python", "-m", "reelpulse.prep"]
+    volumes: ["./data:/data"]
+    mem_limit: 7g
+
+  trainer:
+    image: reelpulse/spark:dev
+    build: ./services/spark
+    profiles: ["jobs"]
+    command: ["python", "-m", "reelpulse.train"]
+    environment:
+      TRAIN_DRIVER_MEMORY: ${TRAIN_DRIVER_MEMORY:-6g}
+      TRAIN_SAMPLE: ${TRAIN_SAMPLE:-0.4}
+      MLFLOW_TRACKING_URI: ${MLFLOW_TRACKING_URI:-}
+    volumes: ["./data:/data"]
+    mem_limit: 8g
+
+  recs:
+    image: reelpulse/spark:dev
+    build: ./services/spark
+    profiles: ["jobs"]
+    command: ["python", "-m", "reelpulse.recs"]
+    environment:
+      <<: *ch-env
+      TRAIN_DRIVER_MEMORY: ${TRAIN_DRIVER_MEMORY:-6g}
+    volumes: ["./data:/data"]
+    mem_limit: 8g
+
+volumes:
+  kafka-data:
+  clickhouse-data:
+  spark-checkpoints:
+  caddy-data:
+  prometheus-data:
+  grafana-data:
+  postgres-data:
+  mlflow-data:
