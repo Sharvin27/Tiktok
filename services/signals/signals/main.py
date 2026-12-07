@@ -19,9 +19,12 @@ import redis
 from prometheus_client import Counter, Gauge, Histogram, start_http_server
 
 from .anomaly import Cooldown, EWMADetector, binomial_z, poisson_z
-from .trending import VideoWindow, rank
+from .trending import VideoWindow, expected_rate, platform_scale, rank
 
 SURGE_HISTORY_MIN = 35.0
+SWIPE_PRIOR_VIEWS = 50.0  # pseudo-views at the platform rate in each video's swipe-away baseline
+ALERT_BUDGET_SECONDS = 30.0  # at most one per-video alert of each kind this often
+SURGE_MIN_RATIO = 3.0  # a surge is at least 3x the expected rate, not just statistically unusual
 SURGE_BASELINE_FLOOR = 1.0  # views/min: keeps z finite for videos with no history
 log = logging.getLogger("reelpulse.signals")
 
@@ -63,6 +66,7 @@ class Signals:
         self.early_detector = EWMADetector(alpha=0.05, threshold=5.0, warmup=30)
         self.cooldown = Cooldown(seconds=600)
         self.platform_cooldown = Cooldown(seconds=180)
+        self.kind_budget = Cooldown(seconds=ALERT_BUDGET_SECONDS)
         self.platform_early = 0.18
 
     # ------------------------------------------------------------------ bootstrap
@@ -131,15 +135,18 @@ class Signals:
                    sumIf(early_exits, window_start >= now() - INTERVAL 5 MINUTE)      AS x5,
                    sumIf(watch_ratio_sum, window_start >= now() - INTERVAL 5 MINUTE)  AS wr5,
                    sumIf(likes + 3 * shares + 2 * comments + 4 * follows,
-                         window_start >= now() - INTERVAL 5 MINUTE)                   AS act5
+                         window_start >= now() - INTERVAL 5 MINUTE)                   AS act5,
+                   sumIf(ends, window_start <  now() - INTERVAL 5 MINUTE)             AS ebase,
+                   sumIf(early_exits, window_start <  now() - INTERVAL 5 MINUTE)      AS xbase
             FROM video_stats_1m FINAL
             WHERE window_start >= now() - INTERVAL 35 MINUTE AND video_id < 900000
             GROUP BY video_id
-            HAVING v5 >= 3
         """).result_rows
-        windows = [VideoWindow(int(r[0]), int(r[1]), int(r[2]), int(r[3]), int(r[4]), float(r[5]), float(r[6]))
-                   for r in rows]
-        top = rank(windows, limit=50)
+        # Every video, not only active ones, so the platform totals behind the scale are complete.
+        windows = [VideoWindow(int(r[0]), int(r[1]), int(r[2]), int(r[3]), int(r[4]), float(r[5]), float(r[6]),
+                               int(r[7]), int(r[8])) for r in rows]
+        scale = platform_scale(windows)
+        top = rank(windows, limit=50, scale=scale)
         out = []
         for i, s in enumerate(top, start=1):
             meta = self.videos.get(s.video_id, {})
@@ -153,7 +160,7 @@ class Signals:
         pipe.set("rp:trending:data", json.dumps(out))
         pipe.execute()
         trending_size.set(len(out))
-        self.check_video_anomalies(windows)
+        self.check_video_anomalies([w for w in windows if w.views_5m >= 3], scale)
         return out
 
     # ------------------------------------------------------------------ anomalies
@@ -198,27 +205,46 @@ class Signals:
         ).result_rows
         return float(row[0][0] or 0) if row else 0.0
 
-    def check_video_anomalies(self, windows: list[VideoWindow]) -> None:
+    def check_video_anomalies(self, windows: list[VideoWindow], scale: float = 1.0) -> None:
         now = time.time()
         # The baseline is the 30 minutes before the last 5; without that much history every
         # popular video would look like a surge.
         surge_ready = self.history_minutes() >= SURGE_HISTORY_MIN
+        surges, swipes = [], []
         for w in windows:
             rate_now = w.views_5m / 5
-            baseline = max(w.views_base / 30, SURGE_BASELINE_FLOOR)
+            baseline = max(expected_rate(w, scale), SURGE_BASELINE_FLOOR)
             z = poisson_z(rate_now, baseline)
-            if surge_ready and rate_now >= 20 and z >= 6 and self.cooldown.ready(f"surge:{w.video_id}", now):
+            if surge_ready and rate_now >= 20 and rate_now >= SURGE_MIN_RATIO * baseline and z >= 6:
+                surges.append((z, w, rate_now, baseline))
+            if w.ends_5m >= 40:
+                # Against the video's own recent swipe-away rate (smoothed toward the platform's),
+                # so a clip that always loses viewers is not flagged every five minutes.
+                p0 = (w.early_base + self.platform_early * SWIPE_PRIOR_VIEWS) / (w.ends_base + SWIPE_PRIOR_VIEWS)
+                bz = binomial_z(w.early_5m, w.ends_5m, max(p0, 0.01))
+                if bz >= 6:
+                    swipes.append((bz, w, w.early_5m / w.ends_5m, p0))
+
+        # Many videos can cross the thresholds at once (thousands are tested every 5 s). Raise
+        # only the most extreme one per kind, at most once per ALERT_BUDGET_SECONDS, and never
+        # the same video twice within its cooldown.
+        for z, w, rate_now, baseline in sorted(surges, key=lambda c: -c[0]):
+            if self.cooldown.last.get(f"surge:{w.video_id}", -1e18) > now - self.cooldown.seconds:
+                continue
+            if self.kind_budget.ready("view_surge", now) and self.cooldown.ready(f"surge:{w.video_id}", now):
                 cat = self.videos.get(w.video_id, {}).get("category", "")
                 self.raise_alert("view_surge", "video", "views_per_min", rate_now, baseline, z,
                                  f"Video {w.video_id} ({cat}) is surging: {rate_now:,.0f} views/min "
-                                 f"vs {baseline:,.1f} normally", video_id=w.video_id)
-            if w.ends_5m >= 40:
-                bz = binomial_z(w.early_5m, w.ends_5m, max(self.platform_early, 0.01))
-                if bz >= 6 and self.cooldown.ready(f"swipe:{w.video_id}", now):
-                    rate = w.early_5m / w.ends_5m
-                    self.raise_alert("swipe_surge", "video", "early_exit_rate", rate, self.platform_early, bz,
-                                     f"Video {w.video_id} loses {rate:.0%} of viewers in the first 3 s "
-                                     f"(platform {self.platform_early:.0%})", video_id=w.video_id)
+                                 f"vs {baseline:,.1f} expected", video_id=w.video_id)
+            break
+        for bz, w, rate, p0 in sorted(swipes, key=lambda c: -c[0]):
+            if self.cooldown.last.get(f"swipe:{w.video_id}", -1e18) > now - self.cooldown.seconds:
+                continue
+            if self.kind_budget.ready("swipe_surge", now) and self.cooldown.ready(f"swipe:{w.video_id}", now):
+                self.raise_alert("swipe_surge", "video", "early_exit_rate", rate, p0, bz,
+                                 f"Video {w.video_id} loses {rate:.0%} of viewers in the first 3 s "
+                                 f"(usually {p0:.0%})", video_id=w.video_id)
+            break
 
     # ------------------------------------------------------------------ model
     def model_live(self) -> dict | None:

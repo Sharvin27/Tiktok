@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { DEMO } from "@/lib/api";
 
 const links = [
   { href: "/", label: "Live" },
@@ -26,9 +27,11 @@ export default function Nav() {
           ))}
         </nav>
         <span className="spacer" />
-        <a className="nav-api muted" href="/docs" style={{ fontSize: 13 }}>
-          API docs ↗
-        </a>
+        {!DEMO && (
+          <a className="nav-api muted" href="/docs" style={{ fontSize: 13 }}>
+            API docs ↗
+          </a>
+        )}
       </div>
     </header>
   );

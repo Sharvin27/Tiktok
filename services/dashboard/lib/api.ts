@@ -5,6 +5,14 @@ import { useEffect, useRef, useState } from "react";
 // Empty = same origin (Caddy proxies /api and /ws). Set for `npm run dev` against a local API.
 const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
 
+/**
+ * Demo mode (NEXT_PUBLIC_DEMO=1): no backend. Every REST call reads a JSON file recorded from
+ * the real stack by scripts/record_demo.py, and the live feed replays the recorded WebSocket
+ * frames in a loop. All timestamps are shifted so the recording ends "now".
+ */
+import { DEMO } from "./demo";
+export { DEMO };
+
 export type Overview = {
   events_per_sec: number | null;
   views_5m: number;
@@ -59,7 +67,47 @@ export type Alert = {
   message: string;
 };
 
+type Frame = { t: number; overview: Overview; trending: Trending[]; model: ModelLive | null; alerts: Alert[] };
+type Timeline = { meta: { started_at: number; recorded_at: number; burst_video: number | null }; frames: Frame[] };
+
+let timeline: Promise<Timeline> | null = null;
+export const loadTimeline = () => (timeline ??= fetch("/demo/timeline.json").then((r) => r.json() as Promise<Timeline>));
+
+/** Same rule as slug() in scripts/record_demo.py, applied to the decoded path. */
+const demoFile = (path: string) => path.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") + ".json";
+
+/** ClickHouse times are UTC without a zone; returns ISO-8601 UTC moved by `deltaSec`. */
+export function shiftIso(s: string, deltaSec: number): string {
+  const iso = s.replace(" ", "T").replace(/(\.\d{3})\d+/, "$1");
+  const ms = Date.parse(/Z$|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z");
+  return Number.isNaN(ms) ? s : new Date(ms + deltaSec * 1000).toISOString();
+}
+
+function shiftTimes(v: unknown, deltaSec: number): unknown {
+  if (Array.isArray(v)) return v.map((x) => shiftTimes(x, deltaSec));
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) {
+      out[k] = (k === "t" || k === "ts") && typeof x === "string" ? shiftIso(x, deltaSec) : shiftTimes(x, deltaSec);
+    }
+    return out;
+  }
+  return v;
+}
+
+async function demoApi<T>(path: string, init?: RequestInit): Promise<T> {
+  if (init?.method && init.method !== "GET") {
+    throw new Error("This is a recorded demo. Run the stack yourself to trigger a viral spike.");
+  }
+  const res = await fetch(`/demo/api/${demoFile(decodeURIComponent(path))}`);
+  if (!res.ok) throw new Error("not part of the recorded demo");
+  const { meta } = await loadTimeline();
+  const data = shiftTimes(await res.json(), Date.now() / 1000 - meta.recorded_at);
+  return data as T;
+}
+
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  if (DEMO) return demoApi<T>(path, init);
   const res = await fetch(`${BASE}${path}`, { cache: "no-store", ...init });
   if (!res.ok) {
     let detail = `${res.status}`;
@@ -115,6 +163,41 @@ export function useLive() {
   }, []);
 
   useEffect(() => {
+    if (!DEMO) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    loadTimeline().then(({ meta, frames }) => {
+      if (stopped || frames.length === 0) return;
+      setStatus("live");
+      let i = 0;
+      const tick = () => {
+        if (stopped) return;
+        const f = frames[i];
+        const now = Date.now() / 1000;
+        setOverview({ ...f.overview, updated_at: now });
+        setTrending(f.trending);
+        if (f.model) setModel(f.model);
+        if (f.alerts.length) {
+          // Keep each alert's age relative to its frame, landing it at the current time.
+          const delta = now - (meta.started_at + f.t);
+          const fresh = f.alerts.map((a) => ({ ...a, ts: shiftIso(a.ts, delta) })).reverse();
+          setAlerts((prev) => [...fresh, ...prev].slice(0, 30));
+        }
+        const next = (i + 1) % frames.length;
+        const wait = next === 0 ? 2 : frames[next].t - f.t;
+        i = next;
+        timer = setTimeout(tick, Math.max(0.5, wait) * 1000);
+      };
+      tick();
+    });
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (DEMO) return;
     let ws: WebSocket | null = null;
     let stopped = false;
     let retry = 0;

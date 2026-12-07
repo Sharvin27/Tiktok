@@ -1,8 +1,9 @@
 """Trending score: volume x momentum x quality x engagement. Pure functions, unit tested.
 
 volume      log(1 + views in the last 5 minutes)            a big video beats a tiny one
-momentum    (views/min now + 1) / (views/min over the       a video speeding up beats one
-            30 minutes before + 1), capped at 10             that is merely big
+momentum    (views/min now + 1) / (expected views/min + 1),  a video speeding up beats one
+            capped at 10; expected = its rate over the       that is merely big
+            30 minutes before x platform scale
 quality     (1 - early-exit rate) x average watch ratio     people keep watching
 engagement  1 + 3 x (likes + 3 shares + 2 comments + 4 follows) per view
 """
@@ -25,6 +26,8 @@ class VideoWindow:
     early_5m: int
     watch_ratio_sum_5m: float
     actions_5m: float    # weighted: likes + 3 shares + 2 comments + 4 follows
+    ends_base: int = 0   # finished views in the 30 minutes before the last 5
+    early_base: int = 0
 
 
 @dataclass
@@ -39,10 +42,24 @@ class Scored:
     engagement: float
 
 
-def score(w: VideoWindow, prior_early: float = 0.18, prior_wr: float = 0.8, m: float = 10.0) -> Scored:
+def platform_scale(windows: list[VideoWindow]) -> float:
+    """Platform views/min now over views/min in the baseline window.
+
+    A video's baseline is multiplied by this, so when the whole platform gets busier (or the
+    baseline window is only partly filled) videos are not mistaken for trending."""
+    now = sum(w.views_5m for w in windows) / WINDOW_MIN
+    base = sum(w.views_base for w in windows) / BASELINE_MIN
+    return now / base if base > 0 else 1.0
+
+
+def expected_rate(w: VideoWindow, scale: float = 1.0) -> float:
+    return w.views_base / BASELINE_MIN * scale
+
+
+def score(w: VideoWindow, prior_early: float = 0.18, prior_wr: float = 0.8, m: float = 10.0,
+          scale: float = 1.0) -> Scored:
     rate_now = w.views_5m / WINDOW_MIN
-    baseline = w.views_base / BASELINE_MIN
-    momentum = min((rate_now + 1.0) / (baseline + 1.0), MOMENTUM_CAP)
+    momentum = min((rate_now + 1.0) / (expected_rate(w, scale) + 1.0), MOMENTUM_CAP)
     # Smooth rates toward platform priors so 2 views with 0 exits don't look perfect.
     early = (w.early_5m + prior_early * m) / (w.ends_5m + m)
     avg_wr = (w.watch_ratio_sum_5m + prior_wr * m) / (w.ends_5m + m)
@@ -61,7 +78,9 @@ def score(w: VideoWindow, prior_early: float = 0.18, prior_wr: float = 0.8, m: f
     )
 
 
-def rank(windows: list[VideoWindow], limit: int = 50, min_views: int = 3) -> list[Scored]:
-    scored = [score(w) for w in windows if w.views_5m >= min_views]
+def rank(windows: list[VideoWindow], limit: int = 50, min_views: int = 3, scale: float | None = None) -> list[Scored]:
+    if scale is None:
+        scale = platform_scale(windows)
+    scored = [score(w, scale=scale) for w in windows if w.views_5m >= min_views]
     scored.sort(key=lambda s: s.score, reverse=True)
     return scored[:limit]

@@ -76,3 +76,14 @@ def test_z_scores():
     assert poisson_z(100, 10) > 6
     assert binomial_z(50, 100, 0.18) > 6
     assert binomial_z(0, 0, 0.18) == 0.0
+
+
+def test_platform_wide_growth_is_not_momentum():
+    # The whole platform got 5x busier; video 2 grew with it, video 3 grew 50x.
+    ws = [window(vid=1, v5=500, base=600), window(vid=2, v5=100, base=120), window(vid=3, v5=1000, base=120)]
+    from signals.trending import platform_scale
+    scale = platform_scale(ws)
+    assert scale > 4  # 5x platform growth, inflated by the viral video
+    top = rank(ws, scale=scale)
+    assert top[0].video_id == 3
+    assert {s.video_id: s.momentum for s in top}[2] < 2

@@ -10,6 +10,10 @@ The traffic is real: the simulator replays 2.5 million viewing sessions from
 [KuaiRec](https://kuairec.com/) (Kuaishou, 7,176 users, 10,728 videos) as live sessions, with
 the original watch times and each video's real like, share, comment and follow rates.
 
+**Live demo: [reelpulse-live.vercel.app](https://reelpulse-live.vercel.app)**. The hosted copy has no backend: it
+replays about 4 minutes recorded from the real pipeline at 2,500 events/s (`scripts/record_demo.py`), shifted to
+the current time. Run the stack locally for the real thing.
+
 ![ReelPulse live dashboard during a 15k events/s load test](docs/dashboard.jpg)
 
 ## Measured results
@@ -106,7 +110,12 @@ No `make` (Windows): run the commands from the [Makefile](Makefile) directly.
 
 ## Hosting
 
-`deploy/setup-vm.sh <domain>` turns a fresh Ubuntu VM into a running instance with HTTPS:
+**Demo on Vercel.** `services/dashboard` builds as a static site; with `NEXT_PUBLIC_DEMO=1` (set in
+`vercel.json`) every API call reads the JSON recorded by `scripts/record_demo.py` and the live feed replays
+the recorded WebSocket frames. Re-record with the stack running, then `vercel deploy --prod` from
+`services/dashboard`.
+
+**Full stack on a VM.** `deploy/setup-vm.sh <domain>` turns a fresh Ubuntu VM into a running instance with HTTPS:
 Docker, firewall ports, data, training and the stack behind Caddy (automatic Let's Encrypt).
 It is sized for an Oracle Cloud Always Free Ampere A1 VM (4 cores, 24 GB, free); a Hetzner
 CAX31 works the same way. Only Caddy is public; every other port is bound to localhost.

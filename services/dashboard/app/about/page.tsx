@@ -38,7 +38,7 @@ export default function About() {
       <h2>Source</h2>
       <p>
         Code, architecture notes and load-test results are in the project&apos;s GitHub repository. The REST API is documented
-        at <a href="/docs">/docs</a>.
+        at <code>/docs</code> on a running stack.
       </p>
     </div>
   );

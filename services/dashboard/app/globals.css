@@ -117,3 +117,5 @@ td.num, th.num { text-align: right; }
 footer.foot { margin-top: 40px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 18px; }
 .prose p, .prose li { color: #c8cdd9; }
 .prose h2 { margin-top: 28px; font-size: 18px; }
+
+.demo-banner { padding: 8px 16px; text-align: center; font-size: 13px; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); }

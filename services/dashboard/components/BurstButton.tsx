@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api } from "@/lib/api";
+import { api, DEMO } from "@/lib/api";
 
 export default function BurstButton() {
   const [busy, setBusy] = useState(false);
@@ -23,6 +23,7 @@ export default function BurstButton() {
       setBusy(false);
     }
   };
+  if (DEMO) return <span className="pill" title="Recorded from the real pipeline">Recorded demo</span>;
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
       <button className="btn" onClick={go} disabled={busy}>
