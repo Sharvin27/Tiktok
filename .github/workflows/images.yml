@@ -1,9 +1,9 @@
 name: images
 
 # Multi-arch images (amd64 + arm64, so they run on an Oracle Ampere VM) pushed to GHCR.
+# arm64 builds run under QEMU and take a while, so this runs on release tags or by hand.
 on:
   push:
-    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
