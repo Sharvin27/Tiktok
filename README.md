@@ -152,4 +152,4 @@ regression, ALS) · ClickHouse (Kafka engine, materialized views, ReplacingMerge
 FastAPI · WebSockets · Next.js 15 · React 19 · TypeScript · Recharts · Apache Airflow · MLflow ·
 Prometheus · Grafana · Caddy · Docker Compose · GitHub Actions · GHCR
 
-Data: KuaiRec, Gao et al., CIKM 2022, CC BY-SA 4.0.
+Code: MIT, see [LICENSE](LICENSE). Data: KuaiRec, Gao et al., CIKM 2022, CC BY-SA 4.0. Logos: Simple Icons (CC0); the marks belong to their owners.

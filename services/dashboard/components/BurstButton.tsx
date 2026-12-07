@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { api, DEMO } from "@/lib/api";
+import { api } from "@/lib/api";
+import { DEMO } from "@/lib/demo";
 
 export default function BurstButton() {
   const [busy, setBusy] = useState(false);

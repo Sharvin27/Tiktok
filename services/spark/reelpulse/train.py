@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 import numpy as np
-from pyspark.ml import Pipeline, PipelineModel
+from pyspark.ml import Pipeline
 from pyspark.ml.classification import GBTClassifier, LogisticRegression
 from pyspark.ml.evaluation import BinaryClassificationEvaluator
 from pyspark.ml.feature import StandardScaler, VectorAssembler
@@ -202,13 +202,13 @@ def main() -> None:
     }
     gbt_imp = fitted["gbt"].stages[-1].featureImportances.toArray().tolist()
     metrics["gbt_feature_importance"] = dict(
-        sorted(zip(FEATURE_COLS, [round(x, 4) for x in gbt_imp]), key=lambda kv: -kv[1])
+        sorted(zip(FEATURE_COLS, [round(x, 4) for x in gbt_imp], strict=True), key=lambda kv: -kv[1])
     )
     # Logistic weights on standardized inputs are comparable; share of total |weight|.
     coefs = [abs(x) for x in fitted["logistic_regression"].stages[-1].coefficients.toArray().tolist()]
     total = sum(coefs) or 1.0
     metrics["lr_feature_weight"] = dict(
-        sorted(zip(FEATURE_COLS, [round(c / total, 4) for c in coefs]), key=lambda kv: -kv[1])
+        sorted(zip(FEATURE_COLS, [round(c / total, 4) for c in coefs], strict=True), key=lambda kv: -kv[1])
     )
     metrics["feature_importance"] = (
         metrics["gbt_feature_importance"] if chosen == "gbt" else metrics["lr_feature_weight"]

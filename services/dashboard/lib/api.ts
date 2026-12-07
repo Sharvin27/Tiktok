@@ -11,7 +11,6 @@ const BASE = process.env.NEXT_PUBLIC_API_BASE ?? "";
  * frames in a loop. All timestamps are shifted so the recording ends "now".
  */
 import { DEMO } from "./demo";
-export { DEMO };
 
 export type Overview = {
   events_per_sec: number | null;
@@ -77,7 +76,7 @@ export const loadTimeline = () => (timeline ??= fetch("/demo/timeline.json").the
 const demoFile = (path: string) => path.replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "") + ".json";
 
 /** ClickHouse times are UTC without a zone; returns ISO-8601 UTC moved by `deltaSec`. */
-export function shiftIso(s: string, deltaSec: number): string {
+function shiftIso(s: string, deltaSec: number): string {
   const iso = s.replace(" ", "T").replace(/(\.\d{3})\d+/, "$1");
   const ms = Date.parse(/Z$|[+-]\d\d:\d\d$/.test(iso) ? iso : iso + "Z");
   return Number.isNaN(ms) ? s : new Date(ms + deltaSec * 1000).toISOString();

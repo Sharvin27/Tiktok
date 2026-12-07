@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
 # One-time setup of a fresh Ubuntu 22.04/24.04 VM (tested target: Oracle Cloud Ampere A1, 4 OCPU, 24 GB).
 #
-#   curl -fsSL https://raw.githubusercontent.com/Sharvin27/Tiktok/main/deploy/setup-vm.sh | bash -s -- reelpulse.example.com
+#   curl -fsSL https://raw.githubusercontent.com/Sharvin27/reelpulse/main/deploy/setup-vm.sh | bash -s -- reelpulse.example.com
 #
 # Installs Docker, opens 80/443, clones the repo, downloads KuaiRec, trains the model and starts
 # the stack with HTTPS on the given domain.
 set -euo pipefail
 
 DOMAIN="${1:?usage: setup-vm.sh <domain>}"
-REPO="${REPO:-https://github.com/Sharvin27/Tiktok.git}"
+REPO="${REPO:-https://github.com/Sharvin27/reelpulse.git}"
 DIR="${DIR:-$HOME/reelpulse}"
-# A private repo needs a token: REPO=https://<token>@github.com/Sharvin27/Tiktok.git
 
 if ! command -v docker >/dev/null; then
   curl -fsSL https://get.docker.com | sudo sh

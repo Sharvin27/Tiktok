@@ -1,6 +1,5 @@
 import pytest
 from pyspark.sql import SparkSession
-
 from reelpulse.features import FEATURE_COLS, SMOOTH_M, assemble, build_feature_tables
 
 

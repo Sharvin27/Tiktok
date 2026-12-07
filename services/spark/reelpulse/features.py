@@ -60,7 +60,7 @@ class FeatureTables:
         (root / "globals.json").write_text(json.dumps(self.globals, indent=2))
 
     @staticmethod
-    def load(spark: SparkSession, root: Path) -> "FeatureTables":
+    def load(spark: SparkSession, root: Path) -> FeatureTables:
         read = lambda name: spark.read.parquet(str(root / name))  # noqa: E731
         return FeatureTables(
             user=read("user"), video=read("video"), uc=read("uc"), ud=read("ud"),

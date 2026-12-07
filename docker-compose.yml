@@ -282,6 +282,9 @@ services:
       dockerfile: infra/airflow/Dockerfile
     image: reelpulse/airflow:dev
     profiles: ["ml"]
+    # The DAG writes to /data next to the Spark containers, which run as root and leave root-owned
+    # 755 directories, so the default airflow uid (50000) cannot write there.
+    user: "0:0"
     environment:
       <<: *ch-env
       AIRFLOW__CORE__EXECUTOR: LocalExecutor
@@ -301,7 +304,7 @@ services:
       postgres: { condition: service_healthy }
       mlflow: { condition: service_started }
     ports:
-      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
     mem_limit: 5g
 
   # ------------------------------------------------------------------ one-off jobs (profile jobs)

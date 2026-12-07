@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/Sharvin27/Tiktok/blob/main/schemas/event.v1.json",
+  "$id": "https://github.com/Sharvin27/reelpulse/blob/main/schemas/event.v1.json",
   "title": "ReelPulse viewing event, v1",
   "description": "One event from a short-video player. The collector accepts a JSON array of 1-500 of these per request and adds received_at.",
   "type": "object",

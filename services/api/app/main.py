@@ -6,6 +6,7 @@ worker every 2-10 s. History and per-video detail come from ClickHouse.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import math
@@ -67,7 +68,7 @@ def clean(obj):
 async def query(sql: str, params: dict | None = None) -> list[dict]:
     def run():
         res = ch().query(sql, parameters=params or {})
-        return [dict(zip(res.column_names, row)) for row in res.result_rows]
+        return [dict(zip(res.column_names, row, strict=True)) for row in res.result_rows]
     return clean(await asyncio.to_thread(run))
 
 
@@ -118,14 +119,10 @@ async def redis_json(key: str, default=None):
 @app.get("/api/health")
 async def health():
     ok = {"redis": False, "clickhouse": False}
-    try:
+    with contextlib.suppress(Exception):
         ok["redis"] = bool(await app.state.redis.ping())
-    except Exception:  # noqa: BLE001
-        pass
-    try:
+    with contextlib.suppress(Exception):
         ok["clickhouse"] = (await asyncio.to_thread(lambda: ch().command("SELECT 1"))) == 1
-    except Exception:  # noqa: BLE001
-        pass
     return JSONResponse(ok, status_code=200 if all(ok.values()) else 503)
 
 
@@ -249,7 +246,7 @@ async def video_retention(video_id: int, hours: int = Query(24, ge=1, le=72)):
     if total == 0:
         return {"views": 0, "curve": []}
     curve, remaining = [], total
-    for b in range(0, 21):  # viewers still watching at 0%, 5%, ... 100%
+    for b in range(21):  # viewers still watching at 0%, 5%, ... 100%
         curve.append({"position": b * 5, "share": round(remaining / total, 4)})
         remaining -= counts.get(b, 0)
     return {"views": total, "curve": curve}

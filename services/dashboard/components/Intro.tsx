@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useState } from "react";
 import { DEMO } from "@/lib/demo";
@@ -77,15 +76,13 @@ function Insight() {
 
 export default function Intro() {
   const [open, setOpen] = useState(false);
-  const path = usePathname();
 
+  // first visit only, and never on top of the walkthrough itself
   useEffect(() => {
-    if (path !== "/story" && !localStorage.getItem(KEY)) setOpen(true);
+    if (window.location.pathname !== "/story" && !localStorage.getItem(KEY)) setOpen(true);
     const show = () => setOpen(true);
     window.addEventListener("rp:intro", show);
     return () => window.removeEventListener("rp:intro", show);
-    // only on first load
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const close = useCallback(() => {

@@ -17,7 +17,7 @@ export default function Sparkline({ data, color, format }: { data: number[]; col
   const line = data.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const i = hover ?? data.length - 1;
   return (
-    <div style={{ position: "relative" }}>
+    <div className="spark-wrap">
       <svg
         className="spark"
         viewBox={`0 0 ${W} ${H}`}
@@ -35,7 +35,7 @@ export default function Sparkline({ data, color, format }: { data: number[]; col
         {hover != null && <line x1={x(i)} x2={x(i)} y1={0} y2={H} stroke="#94a3b8" strokeWidth={1} vectorEffect="non-scaling-stroke" />}
       </svg>
       {hover != null && (
-        <span className="chart-tip mono" style={{ position: "absolute", top: -30, left: `${(i / (data.length - 1)) * 100}%`, transform: "translateX(-50%)", padding: "2px 7px", fontSize: 11.5, background: "#fff", border: "1px solid #e3e8f1", borderRadius: 7, whiteSpace: "nowrap", pointerEvents: "none" }}>
+        <span className="spark-tip mono" style={{ left: `${(i / (data.length - 1)) * 100}%` }}>
           {format(data[i])}
         </span>
       )}

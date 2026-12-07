@@ -127,6 +127,11 @@ code, .mono { font-family: var(--mono); }
 .kpi .value { font-size: 30px; font-weight: 750; letter-spacing: -0.03em; margin-top: 4px; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .kpi .hint { color: var(--muted); font-size: 12.5px; }
 .kpi .spark { display: block; margin: 8px 0 0; height: 30px; width: 100%; overflow: visible; }
+.spark-wrap { position: relative; }
+.spark-tip {
+  position: absolute; top: -30px; transform: translateX(-50%); padding: 2px 7px; font-size: 11.5px; white-space: nowrap;
+  background: #fff; border: 1px solid var(--line); border-radius: 7px; pointer-events: none;
+}
 
 /* ---------------------------------------------------------------- tables */
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -213,7 +218,6 @@ footer.foot { margin-top: 40px; color: var(--muted); font-size: 13px; border-top
 .intro-step { border: 1px solid var(--line); border-radius: 14px; padding: 14px; background: linear-gradient(180deg, #fff, #f8f9fd); }
 .intro-step .n { font: 600 11px var(--mono); color: var(--accent); letter-spacing: 0.1em; }
 .intro-step h3 { margin: 4px 0 4px; font-size: 15px; }
-.intro-step p { margin: 0; color: var(--muted); font-size: 13px; }
 .intro-step svg { display: block; width: 100%; height: 74px; margin-bottom: 8px; }
 .intro-nums { display: flex; gap: 26px; flex-wrap: wrap; margin: 20px 0 6px; }
 .intro-nums b { display: block; font-size: 22px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }

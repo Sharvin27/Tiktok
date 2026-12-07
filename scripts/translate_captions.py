@@ -73,7 +73,7 @@ def main() -> None:
     for i in range(0, len(todo), batch):
         chunk = todo[i:i + batch]
         src = [tok.convert_ids_to_tokens(tok.encode(c, truncation=True, max_length=96)) for c in chunk]
-        for c, r in zip(chunk, mt.translate_batch(src, beam_size=2, max_decoding_length=80)):
+        for c, r in zip(chunk, mt.translate_batch(src, beam_size=2, max_decoding_length=80), strict=True):
             out[c] = tok.decode(tok.convert_tokens_to_ids(r.hypotheses[0]), skip_special_tokens=True).strip()
         if (i // batch) % 20 == 0:
             done = i + len(chunk)
